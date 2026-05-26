@@ -20,6 +20,7 @@
       {
         devShells.default = pkgs.mkShell {
           nativeBuildInputs = with pkgs; [
+            github-cli
             nodejs_24
             pnpm
           ];

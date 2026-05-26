@@ -81,6 +81,8 @@ export interface EnvironmentResult {
 
 let lastResult: EnvironmentResult | null = null;
 const changeListeners: Array<(result: EnvironmentResult) => void> = [];
+const hostBaselineEnv = snapshotProcessEnv();
+let processInjectedKeys = new Set<string>();
 
 export function getLastResult(): EnvironmentResult | null {
 	return lastResult;
@@ -110,6 +112,10 @@ export async function loadEnvironment(
 	context: vscode.ExtensionContext,
 	log: (msg: string) => void,
 ): Promise<EnvironmentResult> {
+	const envCollection = context.environmentVariableCollection;
+	restoreInjectedProcessEnv();
+	envCollection.clear();
+
 	const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
 	if (!workspaceFolder) {
 		log('No workspace folder open — skipping.');
@@ -137,8 +143,7 @@ export async function loadEnvironment(
 		return result;
 	}
 
-	const envCollection = context.environmentVariableCollection;
-	const baseline = snapshotProcessEnv();
+	const baseline = hostBaselineEnv;
 
 	let collectedEnv: Record<string, string> = {};
 	const nixSourcedKeys = new Set<string>();
@@ -161,7 +166,7 @@ export async function loadEnvironment(
 
 				const result = await runCommand(nixBin, ['print-dev-env', '.', '--json'], {
 					cwd: root,
-					env: { ...process.env, ...enrichPath(NIX_SEARCH_PATHS) },
+					env: { ...hostBaselineEnv, ...enrichPath(NIX_SEARCH_PATHS) },
 				});
 
 				if (result.stderr.trim()) {
@@ -198,13 +203,13 @@ export async function loadEnvironment(
 				// Merge nix vars but preserve real HOME/USER/SHELL — nix print-dev-env
 				// sets HOME=/homeless-shelter (sandbox convention) which breaks direnv.
 				const direnvBase = {
-					...process.env,
+					...hostBaselineEnv,
 					...enrichPath(DIRENV_SEARCH_PATHS),
 					...collectedEnv,
 					// Restore real system values that nix sandbox overrides
-					HOME: process.env.HOME ?? '',
-					USER: process.env.USER ?? '',
-					SHELL: process.env.SHELL ?? '',
+					HOME: hostBaselineEnv.HOME ?? '',
+					USER: hostBaselineEnv.USER ?? '',
+					SHELL: hostBaselineEnv.SHELL ?? '',
 				};
 				try {
 					const result = await runCommand(direnvBin, ['export', 'json'], {
@@ -249,7 +254,6 @@ export async function loadEnvironment(
 		}
 
 		// ── Step 3: inject into VS Code ──────────────────────────────
-		envCollection.clear();
 		const injected: EnvVariable[] = [];
 		const skipped: SkippedVariable[] = [];
 
@@ -263,20 +267,23 @@ export async function loadEnvironment(
 			if (key === 'PATH') {
 				// Prepend only new PATH entries so user tools (starship, direnv, etc.)
 				// remain accessible. Nix paths get priority by being first.
-				const currentPath = new Set((process.env.PATH ?? '').split(':'));
-				const newDirs = value.split(':').filter(d => d && !currentPath.has(d));
+				const basePath = hostBaselineEnv.PATH ?? '';
+				const currentPath = new Set(basePath.split(path.delimiter));
+				const newDirs = value.split(path.delimiter).filter(d => d && !currentPath.has(d));
 				if (newDirs.length > 0) {
-					const prependValue = newDirs.join(':') + ':';
+					const prependValue = newDirs.join(path.delimiter) + path.delimiter;
 					envCollection.prepend('PATH', prependValue);
 					// Update process.env so language servers in the current
 					// extension host inherit the new PATH immediately.
-					process.env.PATH = newDirs.join(':') + ':' + (process.env.PATH ?? '');
+					process.env.PATH = prependValue + basePath;
+					processInjectedKeys.add(key);
 					injected.push({ name: key, value: prependValue, source });
 				}
 			} else {
 				envCollection.replace(key, value);
 				// Update process.env for immediate availability to other extensions.
 				process.env[key] = value;
+				processInjectedKeys.add(key);
 				injected.push({ name: key, value, source });
 			}
 		}
@@ -521,4 +528,16 @@ function snapshotProcessEnv(): Record<string, string> {
 		}
 	}
 	return snap;
+}
+
+function restoreInjectedProcessEnv(): void {
+	for (const key of processInjectedKeys) {
+		const value = hostBaselineEnv[key];
+		if (value === undefined) {
+			delete process.env[key];
+		} else {
+			process.env[key] = value;
+		}
+	}
+	processInjectedKeys = new Set<string>();
 }

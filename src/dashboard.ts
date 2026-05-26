@@ -12,10 +12,12 @@ export class DashboardPanel {
 
 	private static instance: DashboardPanel | undefined;
 	private readonly panel: vscode.WebviewPanel;
+	private readonly extensionUri: vscode.Uri;
 	private readonly disposables: vscode.Disposable[] = [];
 
-	private constructor(panel: vscode.WebviewPanel) {
+	private constructor(panel: vscode.WebviewPanel, extensionUri: vscode.Uri) {
 		this.panel = panel;
+		this.extensionUri = extensionUri;
 
 		// Handle messages from the webview
 		this.panel.webview.onDidReceiveMessage(
@@ -72,7 +74,7 @@ export class DashboardPanel {
 
 		panel.iconPath = vscode.Uri.joinPath(extensionUri, 'icon.png');
 
-		DashboardPanel.instance = new DashboardPanel(panel);
+		DashboardPanel.instance = new DashboardPanel(panel, extensionUri);
 		return DashboardPanel.instance;
 	}
 
@@ -85,9 +87,18 @@ export class DashboardPanel {
 		}
 	}
 
+	/**
+	 * Let the webview show immediate feedback while a reload is running.
+	 */
+	public static pushLoading(): void {
+		if (DashboardPanel.instance) {
+			DashboardPanel.instance.panel.webview.postMessage({ type: 'loading' });
+		}
+	}
+
 	private updateHtml(): void {
 		const nonce = crypto.randomBytes(16).toString('hex');
-		this.panel.webview.html = getDashboardHtml(this.panel.webview, nonce);
+		this.panel.webview.html = getDashboardHtml(this.panel.webview, this.extensionUri, nonce);
 	}
 
 	private postUpdate(result: EnvironmentResult): void {
@@ -130,7 +141,7 @@ export class DashboardPanel {
 				break;
 			}
 			case 'reload': {
-				vscode.commands.executeCommand('flakeenv.reload');
+				void vscode.commands.executeCommand('flakeenv.reload');
 				break;
 			}
 		}

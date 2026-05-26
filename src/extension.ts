@@ -56,12 +56,14 @@ export function deactivate() {}
 
 async function runLoad(context: vscode.ExtensionContext): Promise<void> {
 	if (isLoading) {
+		DashboardPanel.pushLoading();
 		vscode.window.showWarningMessage('FlakeEnv: already loading, please wait…');
 		return;
 	}
 
 	isLoading = true;
 	setStatus('loading', '$(sync~spin) FlakeEnv');
+	DashboardPanel.pushLoading();
 
 	try {
 		const result = await loadEnvironment(context, log);
