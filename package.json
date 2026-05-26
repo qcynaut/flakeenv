@@ -1,0 +1,51 @@
+{
+  "name": "flakeenv",
+  "displayName": "FlakeEnv",
+  "description": "Automatically loads environment variables from flake.nix (nix develop) and .envrc (direnv) into your VS Code workspace.",
+  "version": "0.1.0",
+  "license": "MIT",
+  "icon": "icon.png",
+  "publisher": "qcynaut",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/qcynaut/flakeenv"
+  },
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "workspaceContains:flake.nix",
+    "workspaceContains:.envrc"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "flakeenv.reload",
+        "title": "FlakeEnv: Reload Environment"
+      },
+      {
+        "command": "flakeenv.openDashboard",
+        "title": "FlakeEnv: Open Dashboard"
+      }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "pnpm run package",
+    "compile": "pnpm run check-types && node esbuild.js",
+    "watch:esbuild": "node esbuild.js --watch",
+    "watch:tsc": "tsc --noEmit --watch --project tsconfig.json",
+    "package": "pnpm run check-types && node esbuild.js --production",
+    "check-types": "tsc --noEmit",
+    "vsix": "npx -y @vscode/vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.100.0",
+    "@types/node": "22.x",
+    "esbuild": "^0.27.3",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,0 +1,15 @@
+.vscode/**
+.vscode-test/**
+out/**
+node_modules/**
+src/**
+.gitignore
+.npmrc
+.direnv/**
+flake.nix
+flake.lock
+.envrc
+esbuild.js
+**/tsconfig.json
+**/*.map
+**/*.ts
